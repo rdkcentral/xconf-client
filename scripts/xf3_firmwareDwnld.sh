@@ -179,6 +179,16 @@ getCurrentFw()
  echo $currentfw
 }
 
+sanitizeId()
+{
+    raw="$1"
+    clean=$(printf '%s' "$raw" | tr -cd 'A-Za-z0-9._-')
+    if [ "$clean" != "$raw" ]; then
+        echo_t "XCONF SCRIPT : $2 contained invalid characters, sanitised" >> "$XCONF_LOG_FILE"
+    fi
+    printf '%s' "$clean"
+}
+
 getRequestType()
 {
      request_type=2
@@ -305,7 +315,7 @@ do_Codebig_signing()
             request_type=1
             imageHTTPURL=$(printf '%s' "$imageHTTPURL" | tr -d '\r\n')
             if ! printf '%s\n' "$imageHTTPURL" |
-                grep -Eq '^/[A-Za-z0-9/._%-]+$'; then
+                grep -Eq '^/[A-Za-z0-9/._%-]+(\?[A-Za-z0-9._/%=&~*-]*)?$'; then
                 echo_t "Invalid imageHTTPURL" >> "$XCONF_LOG_FILE"
 		return 1
             fi
@@ -313,8 +323,8 @@ do_Codebig_signing()
             if [ "$domainName" == "$DAC15_DOMAIN" ]; then
                 request_type=14
             fi
-            accountId=$(getAccountId | tr -cd 'A-Za-z0-9._-')
-            partnerId=$(getPartnerId | tr -cd 'A-Za-z0-9._-')
+            accountId=$(sanitizeId "$(getAccountId)" accountId)
+            partnerId=$(sanitizeId "$(getPartnerId)" partnerId)
             echo_t "configparamgen request_type=$request_type" >> "$XCONF_LOG_FILE"
             echo -e "\n"
 	    SIGN_FILE=$(umask 077; mktemp "/tmp/.signedRequest.XXXXXX") || return 1
@@ -327,7 +337,7 @@ do_Codebig_signing()
             serverUrl=`echo $cbSignedimageHTTPURL | sed -e "s|[?&]oauth_consumer_key.*||g"`
             # Validate the final URL before passing it to curl.
             if ! printf '%s\n' "$serverUrl" |
-                grep -Eq '^https://[A-Za-z0-9:/._-]+$'; then
+                grep -Eq '^https://[A-Za-z0-9:/._-]+(\?[A-Za-z0-9._/%=&~*-]*)?$'; then
                 echo_t "Invalid server URL" >> "$XCONF_LOG_FILE"
                 return 1
             fi
@@ -523,8 +533,8 @@ getFirmwareUpgDetail()
 
         # Query the  XCONF Server, using TLS 1.2
         echo_t "Attempting TLS1.2 connection to $xconf_url " >> $XCONF_LOG_FILE
-        partnerId=$(getPartnerId | tr -cd 'A-Za-z0-9._-')
-        accountId=$(getAccountId | tr -cd 'A-Za-z0-9._-')
+        partnerId=$(sanitizeId "$(getPartnerId)" partnerId)
+        accountId=$(sanitizeId "$(getAccountId)" accountId)
         unitActivationStatus=`syscfg get unit_activated`
 
         if [ -z "$unitActivationStatus" ] || [ $unitActivationStatus -eq 0 ]; then
@@ -1481,7 +1491,7 @@ do
         fi
         # Validate firmware location.
         if ! printf '%s\n' "$firmwareLocation" |
-            grep -Eq '^https://[A-Za-z0-9./_-]+$'; then
+            grep -Eq '^https://[A-Za-z0-9./_-]+(\?[A-Za-z0-9._/%=&~*-]*)?$'; then
             echo_t "Invalid firmwareLocation" >> $XCONF_LOG_FILE
             rm -f /tmp/.downloadingfw
             exit 1
