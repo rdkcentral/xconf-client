@@ -100,7 +100,7 @@ validateFirmwareLocation()
 {
      [ "$(printf '%s\n' "$1" | wc -l)" -eq 1 ] || return 1
      printf '%s\n' "$1" | \
-         grep -Eq '^https://[A-Za-z0-9._-]+(:[0-9]+)?(/[A-Za-z0-9._/%-]*)?$' &&
+         grep -Eq '^https://[A-Za-z0-9._-]+(:[0-9]+)?(/[A-Za-z0-9._/%-]*)?(\?[A-Za-z0-9._/%=&~*-]*)?$' &&
          ! printf '%s\n' "$1" | grep -Eq '(^|/)\.\.(/|$)'
 }
 
@@ -438,6 +438,16 @@ checkFirmwareUpgCriteria_temp()
                                                                                                                                                                        fi
 }
 
+sanitizeId()
+{
+    raw="$1"
+    clean=$(printf '%s' "$raw" | tr -cd 'A-Za-z0-9._-')
+    if [ "$clean" != "$raw" ]; then
+        echo_t "XCONF SCRIPT : $2 contained invalid characters, sanitised" >> "$XCONF_LOG_FILE"
+    fi
+    printf '%s' "$clean"
+}
+
 getRequestType()
 {
      request_type=2
@@ -587,21 +597,8 @@ getFirmwareUpgDetail()
 		if [ "$firmwareName_configured" != "" ]; then
                     currentVersion=$firmwareName_configured
                 fi
-                partnerId=$(getPartnerId)
-                accountId=$(getAccountId)
-                case "$partnerId" in
-                    *[!A-Za-z0-9._-]*)
-                        echo_t "XCONF SCRIPT : Invalid partnerId '$partnerId' received" >> "$XCONF_LOG_FILE"
-                        return 1
-                        ;;
-                esac
-
-                case "$accountId" in
-                    *[!A-Za-z0-9._-]*)
-                        echo_t "XCONF SCRIPT : Invalid accountId '$accountId' received" >> "$XCONF_LOG_FILE"
-                        return 1
-                        ;;
-                esac
+                partnerId=$(sanitizeId "$(getPartnerId)" partnerId)
+                accountId=$(sanitizeId "$(getAccountId)" accountId)
 
                 unitActivationStatus=`syscfg get unit_activated`
 
@@ -1472,7 +1469,7 @@ do
 			echo_t "XCONF SCRIPT : URL --- $firmwareLocation and NAME --- $firmwareFilename"
 			echo_t "XCONF SCRIPT : URL --- $firmwareLocation and NAME --- $firmwareFilename" >> $XCONF_LOG_FILE
 			echo \"\" > /tmp/authHeader
-			$BIN_PATH/XconfHttpDl set_http_url $firmwareLocation/$firmwareFilename $firmwareFilename complete_url
+			$BIN_PATH/XconfHttpDl set_http_url "$firmwareLocation/$firmwareFilename" "$firmwareFilename" complete_url
 
 		else
 		

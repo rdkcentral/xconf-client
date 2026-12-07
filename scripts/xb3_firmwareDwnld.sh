@@ -85,7 +85,7 @@ validateFirmwareLocation()
 {
      [ "$(printf '%s\n' "$1" | wc -l)" -eq 1 ] || return 1
      printf '%s\n' "$1" | \
-         grep -Eq '^https://[A-Za-z0-9._-]+(:[0-9]+)?(/[A-Za-z0-9._/%-]*)?$' &&
+         grep -Eq '^https://[A-Za-z0-9._-]+(:[0-9]+)?(/[A-Za-z0-9._/%-]*)?(\?[A-Za-z0-9._/%=&~*-]*)?$' &&
          ! printf '%s\n' "$1" | grep -Eq '(^|/)\.\.(/|$)'
 }
 
@@ -171,6 +171,16 @@ getCurrentFw()
 	fi
  fi
  echo $currentfw
+}
+
+sanitizeId()
+{
+    raw="$1"
+    clean=$(printf '%s' "$raw" | tr -cd 'A-Za-z0-9._-')
+    if [ "$clean" != "$raw" ]; then
+        echo_t "XCONF SCRIPT : $2 contained invalid characters, sanitised" >> "$XCONF_LOG_FILE"
+    fi
+    printf '%s' "$clean"
 }
 
 getRequestType()
@@ -462,8 +472,8 @@ getFirmwareUpgDetail()
 
         # Query the  XCONF Server, using TLS 1.2
         echo_t "Attempting TLS1.2 connection to $xconf_url " >> $XCONF_LOG_FILE
-        partnerId=$(getPartnerId | tr -cd 'A-Za-z0-9._-')
-        accountId=$(getAccountId | tr -cd 'A-Za-z0-9._-')
+        partnerId=$(sanitizeId "$(getPartnerId)" partnerId)
+        accountId=$(sanitizeId "$(getAccountId)" accountId)
         unitActivationStatus=`syscfg get unit_activated`
 
         if [ -z "$unitActivationStatus" ] || [ $unitActivationStatus -eq 0 ]; then

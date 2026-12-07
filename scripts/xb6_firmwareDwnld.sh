@@ -209,6 +209,16 @@ getCurrentFw()
     echo $currentfw
 }
 
+sanitizeId()
+{
+    raw="$1"
+    clean=$(printf '%s' "$raw" | tr -cd 'A-Za-z0-9._-')
+    if [ "$clean" != "$raw" ]; then
+        echo_t "XCONF SCRIPT : $2 contained invalid characters, sanitised" >> "$XCONF_LOG_FILE"
+    fi
+    printf '%s' "$clean"
+}
+
 getRequestType()
 {
      request_type=2
@@ -355,6 +365,14 @@ get_Codebigconfig()
 
 }
 
+validateFirmwareLocation()
+{
+     [ "$(printf '%s\n' "$1" | wc -l)" -eq 1 ] || return 1
+     printf '%s\n' "$1" | \
+         grep -Eq '^https://[A-Za-z0-9._-]+(:[0-9]+)?(/[A-Za-z0-9._/%-]*)?(\?[A-Za-z0-9._/%=&~*-]*)?$' &&
+         ! printf '%s\n' "$1" | grep -Eq '(^|/)\.\.(/|$)'
+}
+
 # Get and set the codebig signed info
 do_Codebig_signing()
 {
@@ -371,7 +389,7 @@ do_Codebig_signing()
             if [ "$domainName" == "$DAC15_DOMAIN" ]; then
                 request_type=14
             fi
-	    if ! echo "$firmwareLocation" | grep -Eq '^https://[A-Za-z0-9./_-]+$'; then
+	    if ! validateFirmwareLocation "$firmwareLocation"; then
                 echo_t "Invalid firmwareLocation" >> $XCONF_LOG_FILE
 		rm -f /tmp/.downloadingfw
 		exit 1
@@ -384,14 +402,14 @@ do_Codebig_signing()
             GetServiceUrl "$request_type" "$imageHTTPURL" > $SIGN_FILE
             echo "GetServiceUrl $request_type" >>$XCONF_LOG_FILE
             echo -e "\n"
-            accountId=$(getAccountId | tr -cd 'A-Za-z0-9._-')
-            partnerId=$(getPartnerId | tr -cd 'A-Za-z0-9._-')
+            accountId=$(sanitizeId "$(getAccountId)" accountId)
+            partnerId=$(sanitizeId "$(getPartnerId)" partnerId)
             cbSignedimageHTTPURL=`cat $SIGN_FILE`
             rm -f $SIGN_FILE
 #            echo $cbSignedimageHTTPURL >>$XCONF_LOG_FILE
             cbSignedimageHTTPURL=`echo $cbSignedimageHTTPURL | sed 's|stb_cdl%2F|stb_cdl/|g'`
             serverUrl=`echo $cbSignedimageHTTPURL | sed -e "s|[?&]oauth_consumer_key.*||g"`
-	    if ! echo "$serverUrl" | grep -Eq '^https://[A-Za-z0-9:/._-]+$'; then
+	    if ! echo "$serverUrl" | grep -Eq '^https://[A-Za-z0-9:/._-]+(\?[A-Za-z0-9._/%=&~*-]*)?$'; then
                 echo "Invalid serverUrl: $serverUrl" >> $XCONF_LOG_FILE
                 rm -f /tmp/.downloadingfw
 		exit 1
@@ -408,7 +426,7 @@ useDirectRequest()
             curr_conn_type="direct"
             echo_t "Trying Direct Communication"
             echo_t "Trying Direct Communication" >> $XCONF_LOG_FILE
-	    if ! echo "$xconf_url" | grep -Eq '^https://[A-Za-z0-9./_-]+$'; then
+	    if ! echo "$xconf_url" | grep -Eq '^https://[A-Za-z0-9:./_-]+$'; then
                 echo_t "Invalid xconf_url" >> "$XCONF_LOG_FILE"
 		rm -f /tmp/.downloadingfw
 		exit 1
@@ -651,8 +669,8 @@ getFirmwareUpgDetail()
             MAC=`cat /sys/class/net/$wan_interface/address | tr '[a-f]' '[A-F]' `
 	fi
         date=`date`
-        partnerId=$(getPartnerId | tr -cd 'A-Za-z0-9._-')
-        accountId=$(getAccountId | tr -cd 'A-Za-z0-9._-')
+        partnerId=$(sanitizeId "$(getPartnerId)" partnerId)
+        accountId=$(sanitizeId "$(getAccountId)" accountId)
         unitActivationStatus=`syscfg get unit_activated`
 
         if [ -z "$unitActivationStatus" ] || [ $unitActivationStatus -eq 0 ]; then
@@ -1428,7 +1446,7 @@ if [ "$factoryResetImmediately" == "true" ];then
             echo_t "XCONF SCRIPT : firmware_URL: $firmware_URL firmwareFilename : $firmwareFilename" >> $XCONF_LOG_FILE
             echo_t "XCONF SCRIPT : CDL: firmwareDownloadServer: cdn_direct" >> $XCONF_LOG_FILE
             # Strict validation of firmware_URL
-            if ! echo "$firmware_URL" | grep -Eq '^https://[A-Za-z0-9./_-]+$'; then
+            if ! validateFirmwareLocation "$firmware_URL"; then
                 echo_t "Invalid firmware_URL" >> $XCONF_LOG_FILE
                 rm -f /tmp/.downloadingfw
                 exit 1
@@ -1445,7 +1463,7 @@ if [ "$factoryResetImmediately" == "true" ];then
             echo_t "XCONF SCRIPT : firmwareLocation: $firmwareLocation firmwareFilename : $firmwareFilename" >> $XCONF_LOG_FILE
             echo_t "XCONF SCRIPT : CDL: firmwareDownloadServer: ssr_indirect"
 	    # Strict validation of firmwareLocation
-            if ! echo "$firmwareLocation" | grep -Eq '^https://[A-Za-z0-9./_-]+$'; then
+            if ! validateFirmwareLocation "$firmwareLocation"; then
                 echo_t "Invalid firmwareLocation" >> $XCONF_LOG_FILE
                 rm -f /tmp/.downloadingfw
                 exit 1
@@ -1551,6 +1569,11 @@ do
             rm -f /tmp/.downloadingfw
             exit 1
         fi
+        if [ -n "$firmwareLocation" ] && ! validateFirmwareLocation "$firmwareLocation"; then
+            echo_t "Invalid firmwareLocation" >> $XCONF_LOG_FILE
+            rm -f /tmp/.downloadingfw
+            exit 1
+        fi
 	echo "$firmwareLocation" > /tmp/xconfdownloadurl
         if [ "$direct_CDN" = "true" ];then
             echo_t "XCONF SCRIPT : HTTP CDN_Direct set for $curr_conn_type download"
@@ -1565,7 +1588,7 @@ do
         fi
 
         if [ "$curr_conn_type" = "direct" ]; then
-            if [ -n "$firmware_URL" ] && ! echo "$firmware_URL" | grep -Eq '^https://[A-Za-z0-9./_-]+$'; then
+            if [ -n "$firmware_URL" ] && ! validateFirmwareLocation "$firmware_URL"; then
                 echo_t "XCONF SCRIPT : Invalid firmware_URL" >> "$XCONF_LOG_FILE"
                 set_url_stat=1
                 rm -f /tmp/.downloadingfw
