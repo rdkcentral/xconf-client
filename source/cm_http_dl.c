@@ -29,6 +29,7 @@
 #include "safec_lib_common.h"
 #include <sys/stat.h>
 #include "secure_wrapper.h"
+#include "fwupgrade_hal.h"
 
 #if defined(_ENABLE_EPON_SUPPORT_)
 #include "dpoe_hal.h"
